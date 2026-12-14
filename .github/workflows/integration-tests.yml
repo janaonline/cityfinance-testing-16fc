@@ -31,3 +31,12 @@ jobs:
           STATE_PASSWORD: ${{ secrets.STATE_PASSWORD }}
           MOHUA_USER_ID: ${{ secrets.MOHUA_USER_ID }}
           MOHUA_PASSWORD: ${{ secrets.MOHUA_PASSWORD }}
+          ADMIN_USER_ID: ${{ secrets.ADMIN_USER_ID }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_PIN: ${{ secrets.ADMIN_PIN }}
+          ADC_USER_ID: ${{ secrets.ADC_USER_ID }}
+          ADC_PASSWORD: ${{ secrets.ADC_PASSWORD }}
+          SO_USER_ID: ${{ secrets.SO_USER_ID }}
+          SO_PASSWORD: ${{ secrets.SO_PASSWORD }}
+          PMU_USER_ID: ${{ secrets.PMU_USER_ID }}
+          PMU_PASSWORD: ${{ secrets.PMU_PASSWORD }}

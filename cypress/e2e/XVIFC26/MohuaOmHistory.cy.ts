@@ -47,9 +47,8 @@ describe('XVI-FC Grant | MoHUA — OM Generation History', () => {
       cy.get('table tbody tr').should('have.length', oms.length);
       oms.forEach((om: any) => {
         cy.contains('tr', om.refNo).within(() => {
-          cy.get('.cs-badge').first().should('contain.text', om.status === 'SIGNED_UPLOADED' ? 'Signed' : 'Issued');
-          cy.contains('.cs-badge', 'Pending').should('exist'); // DoE status
-          cy.contains(`${om.ulbCount} cities`).should('exist');
+          cy.get('.cs-badge').first().should('contain.text', om.status === 'SIGNED_UPLOADED' ? 'Issued' : 'Generated');
+          cy.get('td').eq(2).should('have.text', String(om.ulbCount)); // ULBs column
           if (om.signedFile) cy.contains('a', 'View PDF').should('have.attr', 'href').and('include', 'file/download');
         });
       });

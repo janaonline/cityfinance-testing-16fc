@@ -90,11 +90,16 @@ describe('XVI-FC Grant | MoHUA — Claim Eligibility: counts and summary', () =>
     });
   });
 
-  it('shows the counts on the All / Eligible / Ineligible toggle', () => {
+  // TS-1462: a ULB with any exemption request sits in the Exemption bucket only, so the toggle shows
+  // counts.buckets (adding up to the total), not counts.eligible / counts.ineligible.
+  it('shows the counts on the All / Eligible / Exemption / Ineligible toggle', () => {
     cy.get('@data').then((d: any) => {
+      const b = d.counts.buckets;
+      expect(b.eligible + b.exemption + b.ineligible, 'buckets add up to the total').to.eq(d.counts.total);
       cy.get('mat-button-toggle[value="ALL"] .ue-count').should('have.text', String(d.counts.total));
-      cy.get('mat-button-toggle[value="ELIGIBLE"] .ue-count').should('have.text', String(d.counts.eligible));
-      cy.get('mat-button-toggle[value="INELIGIBLE"] .ue-count').should('have.text', String(d.counts.ineligible));
+      cy.get('mat-button-toggle[value="ELIGIBLE"] .ue-count').should('have.text', String(b.eligible));
+      cy.get('mat-button-toggle[value="EXEMPTION"] .ue-count').should('have.text', String(b.exemption));
+      cy.get('mat-button-toggle[value="INELIGIBLE"] .ue-count').should('have.text', String(b.ineligible));
     });
   });
 
@@ -188,17 +193,18 @@ describe('XVI-FC Grant | MoHUA — Claim Eligibility: table', () => {
 describe('XVI-FC Grant | MoHUA — Claim Eligibility: filters', () => {
   beforeEach(() => openEligibility());
 
-  ['ELIGIBLE', 'INELIGIBLE'].forEach((value) => {
+  ['ELIGIBLE', 'EXEMPTION', 'INELIGIBLE'].forEach((value) => {
     it(`the ${value.toLowerCase()} filter returns exactly the ${value.toLowerCase()} count`, () => {
       cy.get('@data').then((d: any) => {
-        const expected = value === 'ELIGIBLE' ? d.counts.eligible : d.counts.ineligible;
+        const expected = d.counts.buckets[value.toLowerCase()];
         cy.get(`mat-button-toggle[value="${value}"] button`).click();
         cy.location('search').should('include', `eligibility=${value}`);
         cy.wait('@eligibility').then(({ request, response }) => {
           expect(request.url).to.include(`eligibility=${value}`);
           const body = response!.body.data;
           expect(body.pagination.total, `${value} rows`).to.eq(expected);
-          body.items.forEach((row: any) => expect(row.eligible, row.name).to.eq(value === 'ELIGIBLE'));
+          // Exemption rows can be either; the other two buckets hold only that verdict.
+          if (value !== 'EXEMPTION') body.items.forEach((row: any) => expect(row.eligible, row.name).to.eq(value === 'ELIGIBLE'));
           // The summary and toggle counts are State-wide and do not change with filters.
           expect(body.counts.total).to.eq(d.counts.total);
         });
@@ -238,12 +244,13 @@ describe('XVI-FC Grant | MoHUA — Claim Eligibility: filters', () => {
     cy.get('@data').then((d: any) => {
       const condition = d.conditions[0];
       if (!condition) this.skip();
-      cy.contains('button.ue-pill', 'Failed condition:').click();
+      cy.contains('button.ue-pill', 'Failed condition').click();
       cy.contains('.ue-menu-item', condition.label).click();
       cy.wait('@eligibility').its('response.body.data').then((body: any) => {
         body.items.forEach((row: any) => expect(row.failedConditions, row.name).to.include(condition.key));
-        expect(body.pagination.total).to.be.at.most(d.counts.ineligible);
+        expect(body.pagination.total).to.be.at.most(d.counts.total);
       });
+      cy.contains('button.ue-pill', 'Failed condition:').should('contain.text', condition.label);
     });
   });
 

@@ -84,8 +84,8 @@ describe('XVI-FC Grant | STATE — Generate Claim Letter list', () => {
         cy.contains(`Expected ULBs: ${s.expectedUlbCount}`).should('be.visible');
         cy.get('[data-cy="claim-letter-ulb-readiness"]')
           .should('contain.text', `${s.ulbReadiness.eligible}/${s.ulbReadiness.total}`);
-        cy.contains(/Batch slots used:/).parent().invoke('text')
-          .should('match', new RegExp(`${s.batchSlotsUsed}/\\s*${s.batchSlotsMax}`));
+        // TS-1540: the claim letter limit is no longer shown to the State.
+        cy.contains(/Batch slots used/).should('not.exist');
       });
     });
   });
@@ -251,11 +251,11 @@ describe('XVI-FC Grant | STATE — ULB picker: ULBs already in a letter (TS-1256
         cy.contains('[data-cy="claim-letter-ulb-picker-row"]', o.ulbName).within(() => {
           const label = o.claimedInBatch.batchNumber ? `In Batch #${o.claimedInBatch.batchNumber}` : 'In another batch';
           cy.get('[data-cy="claim-letter-ulb-picker-claimed-badge"]').invoke('text').invoke('trim').should('eq', label);
-          cy.get('[data-cy="claim-letter-ulb-picker-checkbox"]').should('be.disabled');
+          // TS-1516: no checkboxes; every selectable ULB is pre-selected, a ULB in another letter never is.
+          cy.root().should('have.attr', 'aria-selected', 'false');
         });
       });
     });
-    cy.get('[data-cy="claim-letter-ulb-picker-confirm"]').should('be.disabled');
     cy.get('button[aria-label="Close dialog"]').click();
   });
 
@@ -309,12 +309,16 @@ describe('XVI-FC Grant | STATE — New Claim Letter page', () => {
       }
       cy.intercept('GET', '**/api/v2/xvi-fc/state/claim-letter/*/*/1/ulb-options*').as('ulbOptions');
       cy.get('[data-cy="claim-ulb-table-add"]').click();
-      cy.wait('@ulbOptions');
+      cy.wait('@ulbOptions').its('response.body.data').as('pickerOptions');
       cy.contains('Select ULBs').should('be.visible');
       cy.get('#claim-letter-ulb-picker-search').should('be.visible');
       cy.get('[data-cy="claim-letter-ulb-picker-eligibility-filter"]').should('contain.text', 'Eligible')
         .and('contain.text', 'Ineligible');
-      cy.get('[data-cy="claim-letter-ulb-picker-confirm"]').should('be.disabled');
+      // TS-1516: every eligible ULB is pre-selected, so Add is enabled whenever there is one.
+      cy.get('@pickerOptions').then((options: any) => {
+        const selectable = (options ?? []).filter((o: any) => o.eligible).length;
+        cy.get('[data-cy="claim-letter-ulb-picker-confirm"]').should(selectable ? 'be.enabled' : 'be.disabled');
+      });
       cy.get('button[aria-label="Close dialog"]').click();
       cy.contains('Select ULBs').should('not.exist');
       cy.get('[data-cy="claim-ulb-table-empty"]').should('be.visible');

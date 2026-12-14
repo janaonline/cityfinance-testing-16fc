@@ -15,18 +15,23 @@
  *      created and its picker locks the held ULBs ("In Batch #N"); then discarded.
  *   6. A second draft's annexures leave out the ULBs held by the letter under
  *      review, and rows J/K match the annexure sizes; then discarded.
- *   7. MoHUA marks one ULB for return and returns a letter. Only with
- *      --env RETURN_LETTER=<claimLetterId>,RETURN_STATE=<stateId>.
+ *   7. MoHUA marks one ULB for return and returns a letter, then checks the user is
+ *      still logged in and the letter / ULB read "Returned for Correction". Only with
+ *      RETURN_LETTER=<claimLetterId> and RETURN_STATE=<stateId>. RETURN_AS=SO returns
+ *      as the Section Officer (SO_USER_ID) instead of the MoHUA admin (TS-1418).
+ *   8. The State's history shows that letter as returned (needs RETURN_LETTER).
  *
- * Run only some steps with --env STEPS=5,6. The config excludes *Mutating specs,
- * so also pass --config "excludeSpecPattern=**\/__none__".
+ * ULB_COUNT sets how many ULBs step 1 picks (default 3). Pass several values as JSON,
+ * e.g. --env '{"STEPS":"7,8","RETURN_AS":"SO","RETURN_LETTER":"...","RETURN_STATE":"..."}'
+ * (a comma list like STEPS=7,8 breaks Cypress's --env parsing). The config excludes
+ * *Mutating specs, so also pass --config "excludeSpecPattern=**\/__none__".
  */
-import { loginAsMohua, loginAsState, visitStatePage, visitWorkspacePage } from '../../support/xvifcSession';
+import { loginAsMohua, loginAsSo, loginAsState, visitStatePage, visitWorkspacePage } from '../../support/xvifcSession';
 
 export {};
 
 const API = '**/api/v2/xvi-fc/state/claim-letter';
-const ULB_COUNT = 3;
+const ULB_COUNT = Number(Cypress.env('ULB_COUNT') ?? 3);
 const SIGNED_PDF = 'cypress/fixtures/valid-test-file.pdf';
 const DRAFT_STATUS_LABELS = /In Progress|Draft/i;
 
@@ -296,7 +301,16 @@ describe('MoHUA returns a letter with one ULB marked (MUTATING)', () => {
     const letterId = Cypress.env('RETURN_LETTER');
     const stateId = Cypress.env('RETURN_STATE');
     if (!letterId || !stateId) this.skip();
-    loginAsMohua();
+    // --env RETURN_AS=SO returns as the MoHUA Section Officer (reviewer) instead of the MoHUA admin (TS-1418).
+    const asSo = Cypress.env('RETURN_AS') === 'SO';
+    if (asSo) loginAsSo(); else loginAsMohua();
+    // A 401/403 on any call makes the app log the user out: record them.
+    const authFailures: string[] = [];
+    cy.intercept({ url: '**/api/**' }, (req) => {
+      req.on('response', (res) => {
+        if (res.statusCode === 401 || res.statusCode === 403) authFailures.push(`${res.statusCode} ${req.method} ${req.url}`);
+      });
+    });
     cy.intercept('GET', new RegExp(`/mohua/claim-letters/letter/${letterId}$`)).as('letter');
     cy.intercept('GET', new RegExp(`/mohua/claim-letters/letter/${letterId}/ulbs`)).as('ulbs');
     visitWorkspacePage(`claims-submission/${stateId}/letter/${letterId}`);
@@ -331,6 +345,46 @@ describe('MoHUA returns a letter with one ULB marked (MUTATING)', () => {
         cy.writeFile(`${SNAP}/return-response.json`, response!.body);
       });
     });
+
+    // Still logged in, and the letter and the marked ULB now read "Returned for Correction".
+    cy.screenshot(`return-done-${asSo ? 'so' : 'mohua'}`, { capture: 'viewport' });
+    cy.location('pathname', { timeout: 10000 }).should('not.include', '/auth/login');
+    cy.then(() => expect(authFailures, 'no 401/403 during the return').to.be.empty);
+    cy.intercept('GET', new RegExp(`/mohua/claim-letters/letter/${letterId}$`)).as('letterAfter');
+    cy.intercept('GET', new RegExp(`/mohua/claim-letters/letter/${letterId}/ulbs`)).as('ulbsAfter');
+    visitWorkspacePage(`claims-submission/${stateId}/letter/${letterId}`);
+    cy.location('pathname', { timeout: 20000 }).should('match', /\/letter\/[a-f0-9]{24}$/);
+    cy.wait('@letterAfter').its('response.body.data').then((l: any) => {
+      cy.writeFile(`${SNAP}/letter-after-return.json`, l);
+      expect(l.status, 'letter status').to.eq(16);
+    });
+    cy.wait('@ulbsAfter').its('response.body.data.items').then((items: any[]) => {
+      cy.writeFile(`${SNAP}/ulbs-after-return.json`, items);
+      cy.readFile(`${SNAP}/returned-ulb.json`).then(({ ulb }) => {
+        const row = items.find((i) => i.name === ulb);
+        expect(row?.reviewStatus, `${ulb} review status`).to.eq('RETURNED');
+      });
+    });
+    cy.contains(/Returned for Correction/i, { timeout: 20000 }).should('be.visible');
+    cy.screenshot(`return-after-${asSo ? 'so' : 'mohua'}`, { capture: 'viewport' });
+  });
+});
+
+describe('STATE sees the returned letter (MUTATING run, read-only step)', () => {
+  it('8. the State\'s history shows the letter as Returned for Correction', function () {
+    if (!runs(8)) this.skip();
+    const letterId = Cypress.env('RETURN_LETTER');
+    if (!letterId) this.skip();
+    loginAsState();
+    cy.intercept('GET', `${API}/*/*/history*`).as('history');
+    visitStatePage('claim-letter');
+    cy.wait('@history', { timeout: 60000 }).its('response.body.data').then((rows: any[]) => {
+      const row = rows.find((r) => r.claimLetterId === letterId);
+      cy.writeFile(`${SNAP}/state-history-after-return.json`, row ?? rows);
+      expect(row, 'letter in State history').to.exist;
+      expect(row.currentFormStatusLabel).to.match(/Returned/i);
+    });
+    cy.screenshot('return-state-view', { capture: 'viewport' });
   });
 });
 

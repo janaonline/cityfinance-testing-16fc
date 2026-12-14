@@ -13,17 +13,32 @@ const PASSWORD_INPUT = 'input[formcontrolname="password"]';
 const BASE_KEY = 'cy_xvifc_workspace_base';
 const ULB_DETAILS_KEY = 'xvifc_ulb_details';
 
-function login(role: 'STATE' | 'ULB' | 'MOHUA' | 'ADMIN' | 'ADC', identifier: string, password: string) {
+function login(role: 'STATE' | 'ULB' | 'MOHUA' | 'ADMIN' | 'ADC' | 'SO' | 'PMU', identifier: string, password: string) {
+  if (!identifier || !password) {
+    // CI only has some accounts' secrets. Skip this role's tests instead of failing them on cy.type(undefined).
+    Cypress.log({ name: 'skip', message: `No ${role} credentials in this environment` });
+    (cy as any).state('runnable').ctx.skip();
+    return;
+  }
   cy.session(
     [role, identifier],
     () => {
       cy.visit('/fc/auth/login/16thFC');
       // The Portal Admin has no card of its own: it signs in through MOHUA and the server returns role ADMIN.
       // An ADC user (STATE_ADC) signs in through the STATE card.
-      cy.contains('span.role-card__label', role === 'ADMIN' ? 'MOHUA' : role === 'ADC' ? 'STATE' : role).click();
+      // A MoHUA Section Officer also signs in through the MOHUA card.
+      cy.contains('span.role-card__label', role === 'ADMIN' || role === 'SO' || role === 'PMU' ? 'MOHUA' : role === 'ADC' ? 'STATE' : role).click();
       cy.get(IDENTIFIER_INPUT).type(identifier, { force: true });
       cy.get(PASSWORD_INPUT).type(password, { force: true, log: false });
       cy.contains('button', 'Sign In').click();
+      cy.location('pathname', { timeout: 30000 }).should('not.include', '/auth/login');
+
+      // Dev lands on a "My Modules" page (/fc/) first; open the XVI-FC Grants module there.
+      cy.contains(/Continue|People and Roles|XVI-FC Grants/, { timeout: 30000 })
+        .invoke('text')
+        .then((text: string) => {
+          if (/XVI-FC Grants/.test(text)) cy.contains('a.card', 'XVI-FC Grants').click();
+        });
 
       // Some sessions stop on a "Select Financial Year" gate; clear it if shown.
       cy.contains(/Continue|People and Roles/, { timeout: 30000 })
@@ -108,4 +123,14 @@ export function blockWrites(): string[] {
     req.reply({ statusCode: 418, body: { success: false, message: 'Blocked by Cypress (read-only spec)' } });
   });
   return blocked;
+}
+
+/** A MoHUA Section Officer (reviews claim letters): SO_USER_ID / SO_PASSWORD in .env. */
+export function loginAsSo() {
+  login('SO', Cypress.env('SO_USER_ID'), Cypress.env('SO_PASSWORD'));
+}
+
+/** A MoHUA PMU user (role MOHUA_PMU, reviews State forms): PMU_USER_ID / PMU_PASSWORD in .env. */
+export function loginAsPmu() {
+  login('PMU', Cypress.env('PMU_USER_ID'), Cypress.env('PMU_PASSWORD'));
 }

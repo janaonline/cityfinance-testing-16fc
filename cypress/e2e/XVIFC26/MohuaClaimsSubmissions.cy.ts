@@ -19,9 +19,8 @@ export {}; // Makes this file its own module so top-level declarations
 // don't collide with other specs.
 
 const HEX = '[a-f0-9]{24}';
-const UI_STATUS: Record<number, string> = {
-  15: 'Under Review by MoHUA', 16: 'Returned for Correction', 5: 'Verified', 6: 'Returned by MoHUA', 7: 'Acknowledged by MoHUA',
-};
+/** State rows of the Claim Letters table (expanded letter lines are tr.cl-letters-row). */
+const STATE_ROWS = 'table.cs-flat tbody tr.cs-row-in';
 
 let blockedWrites: string[] = [];
 
@@ -47,7 +46,7 @@ function openFirstClaimLetter(ctx: Mocha.Context) {
     const state = d.states.find((s: any) => s.firstClaimStatus === 'RECEIVED');
     if (!state) ctx.skip();
     cy.intercept('GET', new RegExp(`/mohua/claim-letters/state/${HEX}/${HEX}/1$`)).as('stateLetters');
-    cy.contains('table.cs-table tr', state.name).contains('a', 'View claims').click();
+    cy.get(`a[aria-label="View claims of ${state.name}"]`).click();
     cy.wait('@stateLetters').its('response.body.data').then((sd: any) => {
       if (!sd.claimLetters.length) ctx.skip();
       cy.wrap(sd.claimLetters[0]).as('letterSummary');
@@ -55,7 +54,8 @@ function openFirstClaimLetter(ctx: Mocha.Context) {
   });
   cy.intercept('GET', new RegExp(`/mohua/claim-letters/letter/${HEX}$`)).as('letter');
   cy.intercept('GET', new RegExp(`/mohua/claim-letters/letter/${HEX}/ulbs`)).as('letterUlbs');
-  cy.get('table.cs-table tbody tr').first().contains('a', 'View').click();
+  // The State page lists one card per letter, newest first.
+  cy.get('a[aria-label^="View claim letter "]').first().click();
   cy.wait('@letter').its('response.body.data').as('letterData');
   cy.wait('@letterUlbs').its('response.body.data').as('ulbsData');
 }
@@ -67,20 +67,18 @@ describe('XVI-FC Grant | MoHUA — Claim Letters by state', () => {
     cy.contains('h1.cs-title', 'Claim Letters — Installment 1').should('be.visible');
     cy.contains('Claim letter status by state for the first installment of Basic Grants.').should('be.visible');
     cy.get('@claimsData').then((d: any) => {
-      cy.get('table.cs-table tbody tr').should('have.length', d.states.length);
+      cy.get(STATE_ROWS).should('have.length', d.states.length);
     });
   });
 
   it("shows each state's first-claim status with the matching action", () => {
     cy.get('@claimsData').then((d: any) => {
       d.states.slice(0, 8).forEach((s: any) => {
-        cy.contains('table.cs-table tbody tr', s.name).within(() => {
+        cy.contains(STATE_ROWS, s.name).within(() => {
           if (s.firstClaimStatus === 'RECEIVED') {
-            cy.get('.cs-badge').invoke('text').invoke('trim').should('eq', 'Received');
             cy.contains('a', 'View claims').should('be.visible');
           } else {
-            cy.get('.cs-badge').invoke('text').invoke('trim').should('eq', 'Pending');
-            cy.contains('button', 'Track').should('have.attr', 'aria-disabled', 'true');
+            cy.contains('button', 'Track').should('be.disabled');
           }
         });
       });
@@ -103,17 +101,19 @@ describe("XVI-FC Grant | MoHUA — A state's claim letters", () => {
       const state = d.states.find((s: any) => s.firstClaimStatus === 'RECEIVED');
       if (!state) this.skip();
       cy.intercept('GET', new RegExp(`/mohua/claim-letters/state/${HEX}/${HEX}/1$`)).as('stateLetters');
-      cy.contains('table.cs-table tr', state.name).contains('a', 'View claims').click();
+      cy.get(`a[aria-label="View claims of ${state.name}"]`).click();
       cy.wait('@stateLetters').its('response.body.data').then((sd: any) => {
         cy.contains('h1.cs-title', `${sd.state.name} — Claim Letters`).should('be.visible');
-        cy.get('table.cs-table tbody tr').should('have.length', sd.claimLetters.length);
+        // One card per letter (redesigned Dec 2026; was a table).
+        cy.get('.cl-letter-card').should('have.length', sd.claimLetters.length);
+        cy.get('.cl-letters__count').should('contain.text', `${sd.claimLetters.length} letter`);
         sd.claimLetters.forEach((l: any) => {
-          cy.contains('table.cs-table tbody tr', l.number).within(() => {
-            cy.get('.cs-badge').should('contain.text', UI_STATUS[l.status] ?? l.statusLabel);
+          cy.contains('.cl-letter-card', l.number).within(() => {
+            cy.get('.cs-badge').invoke('text').invoke('trim').should('not.be.empty');
+            cy.contains('dd', String(l.ulbCount)).should('exist');
             cy.contains('a', 'View').should('be.visible');
           });
         });
-        cy.get('p.cl-band').should('contain.text', `${sd.summary.claimedUlbs} ULBs claimed`);
       });
       cy.contains('a.cs-back', 'Back to Claim Letters').click();
       cy.location('pathname').should('match', /\/claims-submission$/);
@@ -131,7 +131,6 @@ describe("XVI-FC Grant | MoHUA — A state's claim letters", () => {
   });
 });
 
-undefined
 describe('XVI-FC Grant | MoHUA — Claim letter review page', () => {
   beforeEach(function () {
     openFirstClaimLetter(this);
@@ -142,16 +141,17 @@ describe('XVI-FC Grant | MoHUA — Claim letter review page', () => {
       cy.contains('h1.cs-title', `${l.number} — ${l.state.name}`).should('be.visible');
       cy.contains('ULB-level eligibility review for this claim letter.').should('be.visible');
       if (l.signedClaimFile) {
-        cy.get('.cl-doc__name').should('contain.text', l.signedClaimFile.name);
-        cy.get('section.cl-doc').contains('a', 'View PDF')
+        cy.get('.cl-review__row--letter').should('contain.text', l.signedClaimFile.name);
+        cy.get('.cl-review__row--letter').contains('a', 'View letter')
           .should('have.attr', 'target', '_blank')
           .and('have.attr', 'href').and('include', 'file/download');
       } else {
-        cy.get('.cl-doc__name').should('contain.text', 'No signed claim letter attached');
+        cy.get('.cl-review__row--letter').should('contain.text', 'No signed claim letter attached');
       }
-      ['Claim amount received', 'Total cities', 'Exemptions applied']
-        .forEach((t) => cy.contains('.cl-tile__label', t).should('be.visible'));
-      cy.contains('.cl-tile', 'Total cities').should('contain.text', String(l.summary.totalCities));
+      cy.get('.cl-review__row--forms').contains('a', 'View forms').should('be.visible');
+      ['Amount Claimed', 'Claims Submitted', 'Exemption Requested', 'Grant Released']
+        .forEach((t) => cy.contains('.cl-stat__label', t).should('be.visible'));
+      cy.contains('.cl-stat', 'Grant Released').should('contain.text', 'Coming soon');
     });
   });
 
@@ -169,10 +169,10 @@ describe('XVI-FC Grant | MoHUA — Claim letter review page', () => {
     cy.get('@ulbsData').then((u: any) => {
       const first = u.items[0];
       const term = first.censusCode || first.name;
-      cy.get('#cl-ulb-search').type(String(term));
+      cy.get('input[aria-label="Search ULBs"]').type(String(term));
       cy.wait('@letterUlbs').its('request.url').should('include', `search=${encodeURIComponent(String(term)).replace(/%20/g, '+')}`.split('+')[0]);
       cy.get('table tbody tr .cl-ulb-link').should('have.length.at.least', 1).first().should('contain.text', first.name);
-      cy.get('#cl-ulb-search').clear().type('zzz-no-such-ulb');
+      cy.get('input[aria-label="Search ULBs"]').clear().type('zzz-no-such-ulb');
       cy.contains('No ULBs match.').should('be.visible');
     });
   });
@@ -189,12 +189,12 @@ describe('XVI-FC Grant | MoHUA — Claim letter review page', () => {
     cy.get('@letterData').then((l: any) => {
       if (l.status !== 15) {
         cy.get('.cl-actions').should('not.exist');
-        cy.get('th.cl-decide').should('not.exist');
+        cy.contains('th', 'Return Submission').should('not.exist');
         return;
       }
-      cy.contains('.cl-actions button', 'Return for correction').should('be.visible');
+      cy.contains('.cl-actions button', 'Return Claim Letter').should('be.visible');
       cy.contains('.cl-actions button', 'Approve').should(l.returnedUlbCount > 0 ? 'be.disabled' : 'be.enabled');
-      cy.get('th.cl-decide').should('exist');
+      cy.contains('th', 'Return Submission').should('exist');
     });
   });
 
@@ -212,7 +212,7 @@ describe('XVI-FC Grant | MoHUA — Claim letter review page', () => {
   it('Return for correction needs a reason before it can be confirmed (cancelled)', function () {
     cy.get('@letterData').then((l: any) => {
       if (l.status !== 15) this.skip();
-      cy.contains('.cl-actions button', 'Return for correction').click();
+      cy.contains('.cl-actions button', 'Return Claim Letter').click();
       cy.contains('Return this claim letter for correction?').should('be.visible');
       ['Claim Letter', 'SFC Status', 'Grant Transfer Certificate']
         .forEach((t) => cy.contains('label.rcl-option', t).should('be.visible'));

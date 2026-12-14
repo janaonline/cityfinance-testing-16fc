@@ -31,12 +31,15 @@
  */
 
 import { loginAsUlb, visitWorkspacePage } from '../../support/xvifcSession';
+import { stubEditableSlb } from '../../support/slbStub';
 
 export {}; // Makes this file its own module so top-level declarations
            // don't collide with same-named ones in other spec files.
 
 
 function openSlbForm() {
+  // Field checks need an editable form; the real one is read-only once the State approves it.
+  stubEditableSlb();
   visitWorkspacePage('slb');
   cy.contains('h1', 'Service Level Benchmarks', { timeout: 20000 }).should('be.visible');
   cy.get('.loading-block--light', { timeout: 15000 }).should('not.exist');

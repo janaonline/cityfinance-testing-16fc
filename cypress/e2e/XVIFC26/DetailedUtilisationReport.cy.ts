@@ -78,7 +78,8 @@ function selectFileViaAnyRow(fixture: string) {
     expect(index, 'an upload row with an Upload/Re-upload button').to.be.at.least(0);
   });
   cy.then(() => {
-    cy.get(UPLOAD_ROW).eq(index).contains('button', UPLOAD_BUTTON_TEXT).should('be.visible').click();
+    // The button sits below the validation panel, inside the scrolling content area.
+    cy.get(UPLOAD_ROW).eq(index).contains('button', UPLOAD_BUTTON_TEXT).scrollIntoView().should('be.visible').click();
   });
   cy.get(FILE_INPUT).selectFile(fixture, { force: true });
 }
@@ -159,14 +160,28 @@ describe("XVI-FC Grant | ULB — DUR form structure", () => {
     cy.contains('Accepted format: PDF only · Max 5 MB each').scrollIntoView().should('be.visible');
   });
 
-  it("shows the validation issues and a manual-review option for any FAILED upload", () => {
-    cy.get(UPLOAD_ROW).each(($row) => {
-      if (!$row.find('.failed-badge').length) return;
-      cy.wrap($row).within(() => {
-        cy.contains('.validation-header-label', 'Validation failed — issues found in this document')
-          .scrollIntoView().should('be.visible');
-        cy.get('.validation-check-item').should('have.length.greaterThan', 0);
-        cy.contains('button', 'Request Manual Review').scrollIntoView().should('be.visible');
+  // TS-1406: "Request Manual Review" is offered only after 2 failed uploads in a row (retries of the
+  // same file don't count), and not while a request is pending, after a decision, or while blocked.
+  it("shows the validation issues for a FAILED upload, and Request Manual Review only after 2 failed uploads in a row", () => {
+    cy.get('@durData').its('response.body').then((body: any) => {
+      const docs: any[] = body?.data?.documents ?? body?.documents ?? [];
+      cy.get(UPLOAD_ROW).each(($row) => {
+        if (!$row.find('.failed-badge').length) return;
+        const doc = docs.find((d) => d.currentUpload && $row.text().includes(d.currentUpload.file.originalName));
+        cy.wrap($row).within(() => {
+          cy.contains('.validation-header-label', 'Validation failed — issues found in this document')
+            .scrollIntoView().should('be.visible');
+          cy.get('.validation-check-item').should('have.length.greaterThan', 0);
+          if (!doc) return; // row not matched to the API data: only the issues are checked
+          const blocked = doc.uploadBlockedUntil && new Date(doc.uploadBlockedUntil).getTime() > Date.now();
+          const plain = !doc.manualReviewDecision && !doc.currentUpload.ocrInfo?.isManualReviewRequested && !blocked;
+          if (!plain) return; // pending / decided / blocked rows have their own notes
+          if ((doc.failedUploadsInARow ?? 0) >= 2) {
+            cy.contains('button', 'Request Manual Review').scrollIntoView().should('be.visible');
+          } else {
+            cy.contains('button', 'Request Manual Review').should('not.exist');
+          }
+        });
       });
     });
   });
@@ -209,18 +224,22 @@ describe("XVI-FC Grant | ULB — DUR upload validation", () => {
   });
 
   it("restores the saved uploads after a rejected file and a reload", () => {
-    cy.get(UPLOAD_ROW).then(($before) => {
-      const before = [...$before].map((r) => r.querySelector('.chip-filename')?.textContent?.trim() ?? '');
+    // The saved uploads come from the API; the chips render a moment after it answers, so compare with retries.
+    cy.get('@durData').its('response.body').then((body: any) => {
+      const docs: any[] = body?.data?.documents ?? body?.documents ?? [];
+      const saved = docs.map((d) => d.currentUpload?.file?.originalName).filter(Boolean).sort();
+      const shownNames = () => cy.get(UPLOAD_ROW).should(($rows) => {
+        const shown = [...$rows].map((r) => r.querySelector('.chip-filename')?.textContent?.trim() ?? '').filter(Boolean).sort();
+        expect(shown).to.deep.eq(saved);
+      });
+      shownNames();
       selectFileViaAnyRow('cypress/fixtures/invalid-test-file.txt');
       cy.contains('Please upload a PDF file only.').scrollIntoView().should('be.visible');
 
       cy.reload();
       cy.wait(['@durData', '@durGates'], { timeout: 20000 });
       cy.contains('Please upload a PDF file only.').should('not.exist');
-      cy.get(UPLOAD_ROW).should(($after) => {
-        const after = [...$after].map((r) => r.querySelector('.chip-filename')?.textContent?.trim() ?? '');
-        expect(after).to.deep.eq(before);
-      });
+      shownNames();
     });
   });
 });

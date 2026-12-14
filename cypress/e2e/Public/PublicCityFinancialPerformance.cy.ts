@@ -93,13 +93,18 @@ describe('Public | City dashboard — Financial Performance tab', () => {
         });
       });
       // The duplicate can open after the count above, so close until none is left.
-      const closeAll = (left = 5) => {
+      // Wait for the clicked dialog itself to go, not for the count to drop: the duplicate can
+      // open at the same moment, which keeps the count unchanged.
+      const closeAll = (left = 8) => {
         cy.get('body').then(($b) => {
-          const open = $b.find('mat-dialog-container').length;
-          if (!open) return;
+          const $open = $b.find('mat-dialog-container').not('.mdc-dialog--closing');
+          if (!$open.length) return;
           if (left <= 0) throw new Error('Information popups never all closed');
-          cy.get('mat-dialog-container').last().contains('button', 'Close').click();
-          cy.get('body').should(($after) => expect($after.find('mat-dialog-container').length).to.be.lessThan(open));
+          const dialog = $open.last()[0];
+          cy.wrap(dialog).contains('button', 'Close').click();
+          cy.wrap(null).should(() => {
+            expect(Cypress.dom.isDetached(dialog) || dialog.classList.contains('mdc-dialog--closing'), 'clicked popup closes').to.eq(true);
+          });
           closeAll(left - 1);
         });
       };

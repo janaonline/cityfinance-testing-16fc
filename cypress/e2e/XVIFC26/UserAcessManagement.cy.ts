@@ -300,7 +300,8 @@ describe("XVI-FC Grant | People and Roles (STATE)", () => {
       "Final submit to MoHUA",
       "Manage users",
     ].forEach((label) => {
-      cy.contains(label).should("be.visible");
+      // The matrix scrolls inside its dialog: bring each row into view first.
+      cy.contains(label).scrollIntoView().should("be.visible");
     });
   });
 
@@ -315,7 +316,7 @@ describe("XVI-FC Grant | People and Roles (STATE)", () => {
   // delete control). Staging's STATE team can shrink to just that user, so
   // the test skips rather than fails when nobody else is listed.
   it("shows an inline 'Sure?' confirm step before removing a member", function () {
-    cy.contains("tr", STATE_USER_ID, { timeout: 20000 }).should("be.visible");
+    cy.contains("tr", STATE_USER_ID, { timeout: 20000 }).scrollIntoView().should("be.visible");
     cy.get("body").then(($body) => {
       if (!$body.find("button.action-icon-btn--delete").length) {
         cy.log("No other STATE member to remove on staging — skipping");
@@ -323,7 +324,7 @@ describe("XVI-FC Grant | People and Roles (STATE)", () => {
       }
     });
     cy.get("button.action-icon-btn--delete").first().click({ force: true });
-    cy.contains("Sure?").should("be.visible");
+    cy.contains("Sure?").scrollIntoView().should("be.visible");
   });
 });
 
@@ -370,11 +371,12 @@ describe("XVI-FC Grant | People and Roles (MOHUA)", () => {
     });
   });
 
-  it("Reviewer CANNOT approve/reject submissions on the MOHUA matrix (Admin-only)", () => {
+  // Staging (permissions.map.ts): a MoHUA reviewer holds every review action, approve/reject included.
+  it("Reviewer CAN approve/reject submissions on the MOHUA matrix", () => {
     cy.contains("button", "Permission matrix").click({ force: true });
     cy.contains("tr", "Approve / Reject submissions").within(() => {
       cy.get("td").eq(1).find(".perm-dot--yes").should("exist"); // Admin column (td[0] is the row label)
-      cy.get("td").eq(2).find(".perm-dot--no").should("exist"); // Reviewer column: not allowed
+      cy.get("td").eq(2).find(".perm-dot--yes").should("exist"); // Reviewer column: allowed
     });
   });
 });

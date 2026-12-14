@@ -14,12 +14,19 @@ export default defineConfig({
         STATE_PASSWORD: process.env.STATE_PASSWORD,
         MOHUA_USER_ID: process.env.MOHUA_USER_ID,
         MOHUA_PASSWORD: process.env.MOHUA_PASSWORD,
+        SO_USER_ID: process.env.SO_USER_ID,
+        SO_PASSWORD: process.env.SO_PASSWORD,
+        PMU_USER_ID: process.env.PMU_USER_ID,
+        PMU_PASSWORD: process.env.PMU_PASSWORD,
+        ADMIN_PIN: process.env.ADMIN_PIN,
         ADMIN_USER_ID: process.env.ADMIN_USER_ID,
         ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
         ADC_USER_ID: process.env.ADC_USER_ID,
         ADC_PASSWORD: process.env.ADC_PASSWORD,
     },
     defaultCommandTimeout: 8000,
+    // Staging can take over 5 s (the default) to send a page's first API call, e.g. on CI.
+    requestTimeout: 20000,
     video: true,
     e2e: {
         setupNodeEvents(on, config) {

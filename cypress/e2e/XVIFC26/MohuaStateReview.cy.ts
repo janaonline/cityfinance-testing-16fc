@@ -29,7 +29,7 @@ const STAGE_LABEL: Record<string, string> = {
   underReview: 'Under Review by MoHUA', inProgress: 'In Progress', notStarted: 'Not Started',
 };
 const FORM_ROUTE: Record<string, string> = {
-  'SFC Status': 'sfc-status', 'Elected Bodies': 'elected-body', Devolution: 'devolution-formula/1',
+  'SFC Status': 'sfc-status', 'Elected Bodies': 'elected-body', 'ULB-wise Allocation': 'devolution-formula/1',
   'FC Unspent Disclosure': 'fc-unspent', 'Grant Transfer Certificate': 'gtc/1',
 };
 

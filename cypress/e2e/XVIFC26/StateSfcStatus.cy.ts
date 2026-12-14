@@ -37,6 +37,12 @@ function openSfc(forceEditable = false) {
       data.permissions = { ...data.permissions, canView: true, canEdit: true, canFinalSubmit: true };
       data.currentFormStatus = 2;
       data.exemptionStatus = null;
+      // Saved dates age on shared staging ("Date cannot be earlier than today" blocks Save), so move any
+      // past date answer a year ahead: the tests check the buttons and dialogs, not the saved date.
+      const inAYear = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
+      (data.questions ?? []).forEach((q: any) => {
+        if (q.formFieldType === 'date' && q.value && new Date(q.value) < new Date()) q.value = inAYear;
+      });
     });
   }).as('sfcForm');
   visitStatePage('sfc-status');

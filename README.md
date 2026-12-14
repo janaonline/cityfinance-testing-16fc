@@ -100,10 +100,11 @@ Staging runs two apps. The new app serves `/home`, `/municipal-data/...` and `/a
 | Role | Specs |
 |---|---|
 | ULB | `BankAccountPFMS`, `DetailedUtilisationReport`, `ServiceLevelBenchmarks`, `SLBActualTargetDirection`, `UlbConditions`, `UlbFinancialStatements`, `UserAcessManagement` |
-| STATE | `StateRequirements`, `StateSfcStatus`, `StateElectedBodyStatus`, `StateUlbWiseAllocation`, `StateFcUnspentDeclaration`, `StateGrantTransferCertificate`, `StateClaimLetter`, `StateUlbSubmissions` |
-| Portal Admin | `AdminAdc` (read-only), `AdminAdcMutating` |
+| STATE | `StateRequirements`, `StateSfcStatus`, `StateElectedBodyStatus`, `StateUlbWiseAllocation`, `StateUlbWiseAllocationMutating`, `StateFcUnspentDeclaration`, `StateFcUnspentZeroBalance`, `StateGrantTransferCertificate`, `StateClaimLetter`, `StateUlbSubmissions` |
+| Portal Admin | `AdminAdc` (read-only), `AdminAdcMutating`, `AdminSlbReturn` (read-only), `AdminSlbReturnMutating` |
 | ADC user | `AdcDashboard` (needs ADC_USER_ID / ADC_PASSWORD) |
-| MoHUA | `MohuaOverview`, `MohuaClaimsSubmissions`, `MohuaClaimEligibility`, `MohuaGenerateOm`, `MohuaOmHistory`, `MohuaStateReview` |
+| MoHUA | `MohuaOverview`, `MohuaClaimsSubmissions`, `MohuaClaimEligibility`, `MohuaGenerateOm`, `MohuaOmHistory`, `MohuaStateReview`, `MohuaSoClaimLetterAccess` (Section Officer; needs SO_USER_ID / SO_PASSWORD) |
+| All roles | `UlbWiseAllocationWording` (TS-1459 wording across ULB, State, MoHUA, SO and PMU; the PMU part needs PMU_USER_ID / PMU_PASSWORD) |
 
 Login is shared: `cypress/support/xvifcSession.ts` logs in once per account and reuses the session across specs.
 
@@ -118,6 +119,10 @@ STATE_USER_ID=
 STATE_PASSWORD=
 MOHUA_USER_ID=
 MOHUA_PASSWORD=
+SO_USER_ID=
+SO_PASSWORD=
+PMU_USER_ID=
+PMU_PASSWORD=
 ADMIN_USER_ID=
 ADMIN_PASSWORD=
 ADC_USER_ID=

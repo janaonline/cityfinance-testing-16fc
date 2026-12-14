@@ -88,10 +88,11 @@ export function tab(label: string) {
   return cy.contains('[role="tab"]', label);
 }
 
-/** mat-tree-node whose name cell equals `name` exactly. */
-export function treeNode(name: string) {
+/** mat-tree-node whose name cell equals `name` exactly; `level` limits it to one tree depth
+ *  (a child can share its name with a top-level row, e.g. in the Expenditure tree). */
+export function treeNode(name: string, level?: number) {
   return cy
-    .get('app-financial-performance mat-tree-node')
+    .get(level ? `app-financial-performance mat-tree-node[aria-level="${level}"]` : 'app-financial-performance mat-tree-node')
     .filter((_, el) => norm(el.querySelector('.px-2 > div')?.textContent || '') === name);
 }
 
@@ -103,7 +104,7 @@ export function fpCellText(year: unknown, graphKey: string): string {
 /** Assert every top-level node (and the expanded node's children) of a getCityDasboardIndicators response. */
 export function assertTree(data: any[], expanded?: any) {
   data.forEach((node) => {
-    treeNode(node.name).should('have.length', 1).first().within(() => {
+    treeNode(node.name, 1).should('have.length', 1).first().within(() => {
       cy.get('.px-2 > .d-flex > div').should('have.length', node.yearData.length).each(($cell, i) => {
         const txt = norm($cell.text());
         expect(txt, `${node.name} [${i}]`).to.contain(node.isHeader ? String(node.yearData[i]) : fpCellText(node.yearData[i], node.graphKey));
