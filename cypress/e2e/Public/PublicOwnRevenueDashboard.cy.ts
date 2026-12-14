@@ -347,7 +347,9 @@ describe('Public | Own Revenue Dashboard — Own Revenue tab', () => {
 
   it('sticky "Data Availability" bar appears after scrolling and shows data-available', () => {
     cy.get('.dataavail').should('not.exist');
-    cy.scrollTo(0, 800);
+    // The bar is toggled by a scroll listener; scroll in steps so it sees a scroll event once the page is tall enough.
+    cy.scrollTo(0, 400);
+    cy.scrollTo(0, 800, { duration: 300 });
     cy.then(() => {
       // it sits in a position:fixed tab bar overlapped by the navbar, so assert presence + text
       cy.get('.dataavail').should('exist').and('contain.text', `Data Availability - ${Math.round(avail.percent || 0)}% (2020-21)`);
@@ -358,16 +360,31 @@ describe('Public | Own Revenue Dashboard — Own Revenue tab', () => {
 
   it('Year filter re-calls every API with the chosen year and updates cards/table', () => {
     cy.then(function () {
-      const fy = pickComparableYear(years, '2020-21');
+      // The year list can offer a year cards-data has no figures for (2023-24 answers with 2022-23 only), so ask
+      // the API first and pick a year that has figures for itself and the year before.
+      const candidates = years.filter((y) => y !== '2020-21' && years.includes(prevYear(y)));
+      const body = (financialYear: string) => ({ ...DEFAULT_FILTERS, financialYear });
+      const findYear = (i: number): Cypress.Chainable<string | undefined> => {
+        if (i >= candidates.length) return cy.wrap(undefined);
+        return cy.request('POST', '/api/v1/cards-data', body(candidates[i])).then((r) => {
+          const d = r.body?.data ?? {};
+          return d[candidates[i]] && d[prevYear(candidates[i])] ? candidates[i] : findYear(i + 1);
+        });
+      };
+      findYear(0).then((fy) => {
       if (!fy) {
-        cy.log('No other year with a previous year on staging');
+        cy.log('No other year with figures for it and the year before on staging');
         this.skip();
       }
       cy.get('select[formcontrolname="financialYear"]').select(fy!);
-      ['cards-data', 'table-data', 'chart-data', 'data-available', 'topPerformance', 'yearList'].forEach((a) =>
+      // Assert on the call made for the chosen year: '@x' alone is the latest call, which may be another section's.
+      waitFor('@cards-data', (i) => i.request.body.financialYear === fy)
+        .then((i: any) => assertCards(ownCards(i.response.body.data, fy!)));
+      waitFor('@table-data', (i) => i.request.body.financialYear === fy)
+        .then((i: any) => assertTable(i.response.body.data, true));
+      ['chart-data', 'data-available', 'topPerformance', 'yearList'].forEach((a) =>
         waitFor(`@${a}`, (i) => i.request.body.financialYear === fy));
-      cy.get('@cards-data').its('response.body.data').then((d) => assertCards(ownCards(d, fy!)));
-      cy.get('@table-data').its('response.body.data').then((d) => assertTable(d, true));
+      });
     });
   });
 
@@ -420,7 +437,9 @@ describe('Public | Own Revenue Dashboard — Own Revenue tab', () => {
   });
 
   it('ULB autocomplete searches, and choosing a ULB filters by its state/type/population', () => {
-    cy.get('input[formcontrolname="ulb"]').should('be.visible').clear().type('Pune');
+    // Set the whole word at once: typed letter by letter, a slower reply for "Pu" can land last and replace
+    // the "Pune" options (a race in the page, not what this test checks).
+    cy.get('input[formcontrolname="ulb"]').should('be.visible').clear().invoke('val', 'Pune').trigger('input');
     waitFor('@search', (i) => i.request.body.matchingWord === 'Pune').then((i: any) => {
       expect(i.request.url).to.contain('type=ulb');
       const opts: any[] = i.response.body.data;
@@ -455,12 +474,16 @@ describe('Public | Own Revenue Dashboard — Own Revenue tab', () => {
     cy.get('select[formcontrolname="populationCategory"]').select('4 Million+');
     waitFor('@cards-data', (i) => i.request.body.populationCategory === '4 Million+');
     cy.contains('button', 'Clear All').click();
-    cy.then(() => {
+    // The year list is re-fetched for the current filters, so "first available year" is the first year of
+    // whichever list the page holds when Clear All runs: the unfiltered one or the 4 Million+ one.
+    cy.get('@yearList.all').then((calls: any) => {
+      const firsts = [...new Set<string>([years[0], ...calls.map((c: any) => c.response?.body?.data?.[0]?._id)].filter(Boolean))];
       waitFor('@cards-data', (i) => i.request.body.populationCategory === 'ULB Population Category').then((i: any) => {
-        expect(i.request.body).to.deep.include({ ...DEFAULT_FILTERS, financialYear: years[0] });
+        expect(i.request.body).to.deep.include(DEFAULT_FILTERS);
+        expect(i.request.body.financialYear, 'first available year').to.be.oneOf(firsts);
+        cy.get('select[formcontrolname="financialYear"]').should('have.value', i.request.body.financialYear);
       });
       cy.get('select[formcontrolname="populationCategory"]').should('have.value', 'ULB Population Category');
-      cy.get('select[formcontrolname="financialYear"]').should('have.value', years[0]);
     });
   });
 

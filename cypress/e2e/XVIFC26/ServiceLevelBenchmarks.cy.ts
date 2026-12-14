@@ -25,6 +25,7 @@
  */
 
 import { loginAsUlb, visitWorkspacePage } from '../../support/xvifcSession';
+import { stubEditableSlb } from '../../support/slbStub';
 
 export {}; // Makes this file its own module so top-level declarations
            // don't collide with same-named ones in other spec files.
@@ -35,7 +36,11 @@ export {}; // Makes this file its own module so top-level declarations
 // register a click in testing, while a direct visit to /slb works
 // consistently and isn't gated by any route guard (confirmed: SLB is not
 // locked for this ULB).
-function openSlbForm() {
+function openSlbForm(editable = true) {
+  // The shared ULB's real SLB status moves on (it was "Approved by State" in Dec 2026), which makes
+  // every field read-only text. Field checks run on a copy of the form made editable in the browser.
+  if (editable) stubEditableSlb();
+  else cy.intercept('GET', '**/api/v2/xvi-fc/ulb/slb/*/*').as('slbForm');
   visitWorkspacePage('slb');
   cy.contains('h1', 'Service Level Benchmarks', { timeout: 20000 }).should('be.visible');
   cy.get('.loading-block--light', { timeout: 15000 }).should('not.exist');
@@ -87,6 +92,21 @@ function targetField(key: string) {
   return cy.get(`[data-cy="${key}_target-test"]`);
 }
 
+describe("XVI-FC Grant | ULB — SLB real status", () => {
+  beforeEach(() => loginAsUlb());
+
+  // The real status changes as the shared ULB's SLB moves through review, so
+  // the pill is checked against whatever the API returns (no stub here).
+  it("shows the status the API returns", () => {
+    openSlbForm(false);
+    cy.wait('@slbForm').then(({ response }) => {
+      const label: string = response!.body.data.currentFormStatusLabel;
+      expect(label, 'status label').to.be.a('string').and.not.be.empty;
+      cy.get('span.status-pill').should('contain.text', label);
+    });
+  });
+});
+
 describe("XVI-FC Grant | ULB — SLB form structure", () => {
   beforeEach(() => {
     loginAsUlb();
@@ -105,13 +125,6 @@ describe("XVI-FC Grant | ULB — SLB form structure", () => {
       targetField(key).should("exist");
     });
     expect(ALL_INDICATOR_KEYS).to.have.length(28);
-  });
-
-  // The shared ULB 100002 account was already moved to "In Progress" by a
-  // prior real "Save as Draft" run (see file header) — there's no UI
-  // control to reset it back to "Not Started".
-  it("shows the current 'In Progress' status", () => {
-    cy.get('span.status-pill').should('contain.text', 'In Progress');
   });
 
   it("shows the Self Declaration section with Name, Designation, document upload, and checkbox", () => {

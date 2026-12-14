@@ -64,9 +64,14 @@ describe('XVI-FC Grant | STATE — FC Unspent Declaration page', () => {
   });
 
   it('asks whether any ULB has an unspent balance', () => {
-    cy.get('[data-cy="isFcUnspent-test"]').should('be.visible');
+    cy.contains(/Do any ULBs in the state have unspent 1[45]th FC balance to report\?/).should('be.visible');
+    // The radio group is only rendered while the form is editable; the submitted view prints the answer.
+    cy.get('@unspentData').then((data: any) => {
+      if (!data.permissions?.canEdit) return;
+      cy.get('[data-cy="isFcUnspent-test"]').should('be.visible');
     cy.get('[data-cy="isFcUnspent-no-test"]').should('contain.text', 'No (no ULB in the state has unspent');
     cy.get('[data-cy="isFcUnspent-yes-test"]').should('contain.text', 'Yes (one or more ULBs have unspent');
+    });
   });
 });
 

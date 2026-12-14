@@ -347,7 +347,9 @@ function pdf(pages, { mark, signed, section }) {
   return out;
 }
 
-for (const [section, s] of Object.entries(SECTIONS)) {
+module.exports = { SECTIONS, DOCS, pdf, header };
+
+if (require.main === module) for (const [section, s] of Object.entries(SECTIONS)) {
   const dir = path.join(__dirname, section);
   fs.mkdirSync(dir, { recursive: true });
   for (const [docId, build] of Object.entries(DOCS)) {

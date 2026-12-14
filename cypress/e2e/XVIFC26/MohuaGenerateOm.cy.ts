@@ -58,7 +58,8 @@ describe('XVI-FC Grant | MoHUA — Generate OM', () => {
       letters.forEach((l: any) => {
         const issued = l.omStatus === 'GENERATED' || l.omStatus === 'SIGNED_UPLOADED';
         cy.contains('tr', l.claimLetterRefNo).within(() => {
-          cy.get('.cs-badge').should('contain.text', l.omStatus === 'SIGNED_UPLOADED' ? 'OM Signed' : issued ? 'OM Issued' : 'Verified by MoHUA');
+          // TS-1515 labels: Generated = OM PDF exists, Issued = signed copy uploaded.
+          cy.get('.cs-badge').should('contain.text', l.omStatus === 'SIGNED_UPLOADED' ? 'OM Issued' : issued ? 'OM Generated' : 'Approved by MoHUA');
           cy.contains('a', issued ? 'View OM' : 'Generate OM').should('be.visible');
         });
       });
@@ -73,13 +74,14 @@ describe('XVI-FC Grant | MoHUA — Generate OM', () => {
       cy.contains('tr', issued.claimLetterRefNo).contains('a', 'View OM').click();
       cy.wait('@omDoc').its('response.body.data').then((doc: any) => {
         cy.contains('h1', `Generate OM — ${doc.content.claimLetterRefNo}`).should('be.visible');
-        cy.get('.om-editor__sub').should('contain.text', 'Issued — read-only');
-        cy.contains('.oml-tile__label', `Issued as ${doc.refNo}`).should('be.visible');
+        const label = doc.status === 'SIGNED_UPLOADED' ? 'Issued' : 'Generated';
+        cy.get('.om-editor__bar').should('contain.text', `${label} — read-only`);
+        if (doc.refNo) cy.contains(`In ${doc.refNo}`).should('be.visible');
         cy.get('li.om-step--current').should('contain.text', 'Upload Signed OM');
         cy.contains('OFFICE MEMORANDUM').should('exist');
 
         // ULB list is collapsed until toggled (client-side).
-        cy.get('button.oml-ulbs__toggle').should('have.attr', 'aria-expanded', 'false').click();
+        cy.get('button[aria-controls="oml-ulb-list"]').should('have.attr', 'aria-expanded', 'false').click();
         cy.get('#oml-ulb-list tbody tr').should('have.length', doc.ulbs.length || 1);
 
         cy.intercept('GET', new RegExp(`/mohua/om/${HEX}/pdf$`)).as('omPdf');
